@@ -1,0 +1,10 @@
+name = "my-group-archive-reader"
+main = "reader.mjs"
+compatibility_date = "2025-06-01"
+workers_dev = true
+preview_urls = false
+[observability]
+enabled = false
+[[r2_buckets]]
+binding = "ARCHIVE"
+bucket_name = "your-private-backup-bucket"

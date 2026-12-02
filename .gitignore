@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+.DS_Store
+.env*
+config.toml
+!examples/config.toml
+.wrangler/
+node_modules/

@@ -1,0 +1,11 @@
+[Unit]
+Description=WhatsApp group backup
+
+[Service]
+ExecStart=/absolute/path/to/wa-archive run --config /absolute/path/to/config.toml
+Restart=on-failure
+RestartSec=20
+UMask=0077
+
+[Install]
+WantedBy=default.target

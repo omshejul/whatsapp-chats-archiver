@@ -1,0 +1,44 @@
+# Copy outside the source checkout. Paths resolve relative to this file.
+output = "~/WhatsAppArchive"
+wacli = "wacli"
+# store = "~/my-linked-device"  # Or set account to a named wacli account
+# owner_jid = "100@lid"        # Optional verified ID for the archive owner
+
+[groups]
+names = ["Orchard Planning"]   # Replace this fictional example
+ids = []
+patterns = []
+members = []
+exclude_ids = []
+exclude_patterns = []
+all = false
+
+[schedule]
+mode = "manual"                # manual, scheduled, live, both
+interval_minutes = 60
+port = 8739                    # localhost only
+receiver = "managed"           # managed or external
+
+[capture]
+readable = true
+participants = true
+calls = true
+polls = true
+changes = true
+attachments = "local"          # off, local, object, both
+phone_retry = false
+desktop_database = ""          # Optional macOS ChatStorage.sqlite
+
+[storage]
+bucket = ""
+endpoint = ""                  # Empty uses the AWS endpoint
+region = ""                    # R2 uses "auto"
+snapshots = false              # Upload archive JSON snapshots and bundles
+
+[git]
+github_repo = ""               # Existing dedicated PRIVATE owner/repository
+
+[reader]
+url_file = ""                  # Optional private file containing your own reader base URL
+template_file = ""             # Optional replacement for the generated reader guide
+name_evidence_file = ""        # Optional private JSON with verified names and citations
