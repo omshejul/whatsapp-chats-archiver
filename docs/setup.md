@@ -1,5 +1,7 @@
 # Install and make the first backup
 
+Ask which group chats the user wants to archive. Use the [configuration guide](configuration.md) to match their description. Ask about any preferences they haven't given for attachments, timing, storage and reader access. Show the matching groups before the first backup.
+
 Use macOS or Linux, Git, and Python 3.11+. Work as the local user who will own the archive. Put the public code, private configuration and private output in three separate locations.
 
 ```sh

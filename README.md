@@ -6,9 +6,10 @@ Back up selected WhatsApp groups on macOS or Linux. You pair your own [wacli](ht
 
 ## Give this to your agent
 
-> Set up WhatsApp Chats Archiver for me. Back up groups matching “Project *”, exclude “Project Social”, and show me the matches before the first backup. Save attachments locally. Run hourly and explain my options for an off-device copy and read-only access.
-
-Replace the group description with yours. You can pick exact names, IDs, name patterns, required members, exclusions, or all joined groups.
+```text
+Read https://github.com/omshejul/whatsapp-chats-archiver/blob/main/README.md and the setup guides it links to.
+Ask me what I want to back up and how I want backups to work. Then set up the archive and verify the first backup.
+```
 
 | Choose | Options |
 | --- | --- |
