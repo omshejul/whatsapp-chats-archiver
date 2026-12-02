@@ -3,8 +3,8 @@
 Use macOS or Linux, Git, and Python 3.11+. Work as the local user who will own the archive. Put the public code, private configuration and private output in three separate locations.
 
 ```sh
-git clone https://github.com/omshejul/whatsapp-group-archiver.git
-cd whatsapp-group-archiver
+git clone https://github.com/omshejul/whatsapp-chats-archiver.git
+cd whatsapp-chats-archiver
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install .

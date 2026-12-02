@@ -1,4 +1,4 @@
-# WhatsApp Group Archiver
+# WhatsApp Chats Archiver
 
 Back up selected WhatsApp groups on macOS or Linux. You pair your own [wacli](https://github.com/openclaw/wacli) linked device. The archiver saves raw CLI exports, a searchable view of conversations, and available attachments. A local backup needs Python, Git and wacli. It needs no cloud account or AI model.
 
@@ -6,7 +6,7 @@ Back up selected WhatsApp groups on macOS or Linux. You pair your own [wacli](ht
 
 ## Give this to your agent
 
-> Set up WhatsApp Group Archiver for me. Back up groups matching “Project *”, exclude “Project Social”, and show me the matches before the first backup. Save attachments locally. Run hourly and explain my options for an off-device copy and read-only access.
+> Set up WhatsApp Chats Archiver for me. Back up groups matching “Project *”, exclude “Project Social”, and show me the matches before the first backup. Save attachments locally. Run hourly and explain my options for an off-device copy and read-only access.
 
 Replace the group description with yours. You can pick exact names, IDs, name patterns, required members, exclusions, or all joined groups.
 

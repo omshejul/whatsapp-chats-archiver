@@ -22,7 +22,7 @@ def call(argv):
 
 
 def git(repo, *args):
-    return call(["git", "-C", str(repo), "-c", "user.name=Group Archiver", "-c",
+    return call(["git", "-C", str(repo), "-c", "user.name=WhatsApp Chats Archiver", "-c",
                  "user.email=archiver@localhost", "-c", "commit.gpgsign=false", *args])
 
 
