@@ -2,7 +2,8 @@ import hashlib
 import hmac
 import json
 import os
-import select
+import queue
+import threading
 import socket
 import subprocess
 import sys
@@ -68,9 +69,14 @@ class BackupExample(unittest.TestCase):
         with self.config.open("a") as f:
             f.write(f'[schedule]\nmode="both"\nreceiver="external"\nport={port}\n')
         with subprocess.Popen(self.cmd("run"), env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
+            reports = queue.Queue()
+            def read_reports():
+                for line in proc.stdout:
+                    reports.put(json.loads(line))
+            threading.Thread(target=read_reports, daemon=True).start()
             try:
-                self.assertTrue(select.select([proc.stdout], [], [], 35)[0])
-                self.assertEqual(json.loads(proc.stdout.readline())["status"], "published")
+                self.assertEqual(reports.get(timeout=60)["status"], "listening")
+                self.assertEqual(reports.get(timeout=60)["status"], "published")
                 key = (self.output / "webhook.secret").read_bytes().strip()
                 update = {"MsgID":"harvest","Text":"The seedlings arrived","Timestamp":"2026-01-01T08:00:00Z"}
                 Path(self.env["FICTIONAL_UPDATES"]).write_text(json.dumps([update]))
@@ -82,8 +88,7 @@ class BackupExample(unittest.TestCase):
                         return response.status
                 self.assertEqual(event("1002@g.us"), 204)
                 self.assertEqual([event(GROUP) for _ in range(3)], [202, 202, 202])
-                self.assertTrue(select.select([proc.stdout], [], [], 35)[0])
-                live = json.loads(proc.stdout.readline())
+                live = reports.get(timeout=60)
                 self.assertEqual(live["group"], GROUP)
                 self.assertEqual(live["messages"], 3)
                 self.call("sync")

@@ -65,6 +65,7 @@ def run(cfg):
             stack.callback(server.server_close)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             stack.callback(server.shutdown)
+            report({"status": "listening", "port": opts["port"]})
             receiver += ["--webhook", f"http://127.0.0.1:{opts['port']}/wacli", "--webhook-allow-private",
                          "--webhook-secret", secret.decode(), "--webhook-events", "message"]
         process = None
@@ -72,7 +73,7 @@ def run(cfg):
             process = subprocess.Popen(receiver, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             stack.callback(stop_receiver, process)
         interval = opts["interval_minutes"] * 60
-        deadline = 0
+        deadline = time.monotonic()
         while not stopped.is_set():
             if process is not None and process.poll() is not None:
                 raise CollectionError("Managed receiver exited; check pairing and other store writers")

@@ -6,6 +6,7 @@ import json
 import queue
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 
 from .collector import GROUP_ID, CollectionError, active_group, load_json, now
 
@@ -52,6 +53,13 @@ class RefreshQueue:
     def close(self):
         self.jobs.put(None)
         self.worker.join()
+
+
+class LoopbackServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # The receiver always uses a numeric loopback address. Skip reverse DNS at startup.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def listener(index, enqueue, secret: bytes, port=PORT):
@@ -101,4 +109,4 @@ def listener(index, enqueue, secret: bytes, port=PORT):
             enqueue(jid)
             return self.finish_request(202)
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return LoopbackServer(("127.0.0.1", port), Handler)
