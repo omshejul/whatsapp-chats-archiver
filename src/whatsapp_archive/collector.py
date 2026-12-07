@@ -6,7 +6,11 @@ import fnmatch
 import hashlib
 import json
 import re
+import sqlite3
 import subprocess
+import time
+from contextlib import closing
+from functools import cached_property
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,11 +43,68 @@ class SourceNotFound(CollectionError):
     pass
 
 
+class MediaUnavailable(CollectionError):
+    """An attachment error that is safe to include in the manifest."""
+
+
 class Wacli:
-    def __init__(self, binary: str, *, options=(), phone_retry=False):
+    def __init__(self, binary: str, *, options=(), phone_retry=False, retry_dir=None):
         self.binary = binary
         self.options = list(options)
         self.phone_retry = phone_retry
+        self.retry_dir = retry_dir
+
+    @cached_property
+    def store_database(self):
+        _, response = self("doctor")
+        directory = (response.get("data") or {}).get("store_dir")
+        return Path(directory) / "wacli.db" if directory and Path(directory).is_absolute() else None
+
+    def media_identity(self, jid, mid):
+        """Read the original plaintext SHA-256 and byte count omitted by the export."""
+        try:
+            if self.store_database is None:
+                return None
+            with closing(sqlite3.connect(self.store_database.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+                row = db.execute("SELECT file_sha256, file_length FROM messages WHERE chat_jid=? AND msg_id=?",
+                                 (jid, mid)).fetchone()
+            if row and isinstance(row[0], bytes) and len(row[0]) == 32 and isinstance(row[1], int) and row[1] > 0:
+                return row[0].hex(), row[1]
+        except (CollectionError, sqlite3.Error, OSError, subprocess.TimeoutExpired):
+            pass
+        return None
+
+    def retry_expired(self, args):
+        receipt = None
+        if self.retry_dir is not None:
+            group, mid = (args[args.index(flag) + 1] for flag in ("--chat", "--id"))
+            receipt = self.retry_dir / hashlib.sha256((group + "\0" + mid).encode()).hexdigest()
+            try:
+                saved = load_json(receipt, {})
+                if saved.get("reason") in {"not_on_phone", "phone_no_response"} and saved["until"] > time.time():
+                    raise MediaUnavailable(saved["reason"])
+            except (ValueError, KeyError, TypeError):
+                pass
+        try:
+            result = subprocess.run(
+                [self.binary, *self.options, "--json", "--timeout", "45s", *args, "--retry-on-phone"],
+                capture_output=True, timeout=60,
+            )
+            if not result.returncode:
+                return result
+            detail = (result.stdout + result.stderr).lower()
+            if b"not_on_phone" in detail:
+                reason = "not_on_phone"
+            elif b"no_response" in detail:
+                reason = "phone_no_response"
+            else:
+                raise MediaUnavailable("expired_link_recovery_failed")
+        except subprocess.TimeoutExpired:
+            reason = "phone_no_response"
+        if receipt:
+            delay = 86400 if reason == "not_on_phone" else 3600
+            write_json(receipt, {"reason": reason, "until": time.time() + delay})
+        raise MediaUnavailable(reason)
 
     def __call__(self, *args: str) -> tuple[bytes, dict]:
         result = subprocess.run(
@@ -56,10 +117,7 @@ class Wacli:
             # This bounded retrieval writes local media state, never a chat send.
             error_output = result.stdout + result.stderr
             if any(f"status code {code}".encode() in error_output for code in (403, 404, 410)):
-                result = subprocess.run(
-                    [self.binary, *self.options, "--json", "--timeout", "45s", *args, "--retry-on-phone"],
-                    capture_output=True, timeout=60,
-                )
+                result = self.retry_expired(args)
         # Never place command stderr or arbitrary message contents in service logs.
         if result.returncode:
             error_output = (result.stdout + result.stderr).lower()
@@ -194,7 +252,23 @@ def active_group(index: dict, jid: str) -> dict | None:
     return next((g for g in index["groups"] if g["id"] == jid and g["active"]), None)
 
 
-def collect_group(root: Path, cli, jid: str, desktop, readable) -> dict:
+def collect_attachments(base, entry, messages, media, *, fresh_only=False):
+    from .media import remove_link_previews
+
+    previous = load_json(base / "attachments.json", {})
+    index = remove_link_previews(previous, messages, entry["id"])
+    if media is not None:
+        candidates = [m for m in messages if m.get("MediaType") and (not fresh_only or m["MsgID"] not in index)]
+        if candidates:
+            index = media.archive(entry["id"], candidates, index, base)
+    write_json(base / "attachments.json", index)
+    entry["attachments"] = len(index)
+    failures = sum(item.get("status") == "failed" for item in index.values())
+    old_failures = sum(item.get("status") == "failed" for item in previous.values())
+    return failures, failures - old_failures
+
+
+def collect_group(root: Path, cli, jid: str, desktop, readable, media=None) -> dict:
     from .history import merged_history
 
     index = load_json(root / "index.json")
@@ -208,12 +282,17 @@ def collect_group(root: Path, cli, jid: str, desktop, readable) -> dict:
     rows = export_group_messages(base, cli, jid)
     messages, entry["origin_coverage"] = merged_history(base, group, rows, desktop)
     entry["message_count"] = len(messages)
+    failures, delta = collect_attachments(base, entry, messages, media, fresh_only=True)
+    if delta:
+        status = load_json(root / "sync-status.json")
+        status["attachment_failures"] += delta
+        write_json(root / "sync-status.json", status)
     if readable:
         entry["readability"] = readable.build(base, messages)
         entry["readable_file"] = f"groups/{jid}/readable-messages.json"
         entry["people_file"] = f"groups/{jid}/people.json"
     write_json(root / "index.json", index)
-    return {"groups": 1, "group": jid, "messages": len(messages)}
+    return {"groups": 1, "group": jid, "messages": len(messages), "attachment_failures": failures}
 
 
 def collect(root: Path, cli, config: dict, media=None, desktop=None, readable=None) -> dict:
@@ -295,11 +374,9 @@ def collect(root: Path, cli, config: dict, media=None, desktop=None, readable=No
         messages = load_json(base / "wacli-messages.json")["data"]["messages"] or []
         from .history import merged_history
         messages, entry["origin_coverage"] = merged_history(base, load_json(base / "group.json"), messages, desktop)
-        old_media = load_json(base / "attachments.json", {})
-        attachments = media.archive(jid, messages, old_media) if media else old_media
-        write_json(base / "attachments.json", attachments)
-        failures += sum(item.get("status") == "failed" for item in attachments.values())
-        entry.update(message_count=len(messages), attachments=len(attachments))
+        count, _ = collect_attachments(base, entry, messages, media)
+        failures += count
+        entry["message_count"] = len(messages)
     if readable is not None:
         for entry in groups:
             base = root / "groups" / entry["id"]

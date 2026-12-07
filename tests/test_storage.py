@@ -17,6 +17,39 @@ FIXTURE = Path(__file__).with_name("fictional_wacli.py").resolve()
 
 class StorageTests(unittest.TestCase):
     @mock_aws
+    def test_live_upload_failure_recovers_in_full_sync_after_source_expires(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "output"
+            config = root / "settings.toml"
+            config.write_text(f'output="{output}"\nwacli="{FIXTURE}"\n[groups]\nids=["1001@g.us"]\n'
+                              '[capture]\nattachments="object"\n[storage]\nbucket="orchard-backup"\nsnapshots=true\n')
+            cfg = load(config)
+            client = boto3.client("s3", region_name="us-east-1")
+            client.create_bucket(Bucket="orchard-backup")
+            updates = root / "updates.json"
+            def read_object(key):
+                return client.get_object(Bucket="orchard-backup", Key=key)["Body"].read()
+            with patch("whatsapp_archive.backup.object_client", return_value=client), patch.dict(
+                os.environ, {"FICTIONAL_UPDATES": str(updates)}
+            ):
+                sync(cfg)
+                updates.write_text(json.dumps([{"MsgID": "harvest", "MediaType": "document"}]))
+                with patch.object(client, "upload_file", side_effect=OSError("bucket unavailable")):
+                    live = sync(cfg, "1001@g.us")
+                self.assertEqual(live["attachment_failures"], 1)
+                self.assertEqual(json.loads((output / "archive/sync-status.json").read_bytes())["attachment_failures"], 1)
+                with patch.dict(os.environ, {"FICTIONAL_EXPIRED": "harvest"}):
+                    full = sync(cfg)
+                self.assertEqual(full["attachment_failures"], 0)
+                commit = json.loads(read_object("reader/current.json"))["commit"]
+                self.assertEqual(commit, full["commit"])
+                files = json.loads(read_object(f"reader/manifests/{commit}.json"))["files"]
+                manifest = json.loads(read_object(files["groups/1001@g.us/attachments.json"]["key"]))
+                self.assertEqual(read_object(manifest["harvest"]["key"]), b"Ready for harvest.\n")
+                self.assertFalse(any("attachment-cache" in path for path in files))
+
+    @mock_aws
     def test_private_git_and_bucket_restore(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

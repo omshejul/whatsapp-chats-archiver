@@ -31,7 +31,8 @@ def source(cfg):
     for key in ("account", "store"):
         if cfg[key]:
             options += ["--" + key, cfg[key]]
-    return Wacli(cfg["wacli"], options=options, phone_retry=cfg["capture"]["phone_retry"])
+    return Wacli(cfg["wacli"], options=options, phone_retry=cfg["capture"]["phone_retry"],
+                 retry_dir=Path(cfg["output"]) / "phone-retries")
 
 
 def destination(cfg):
@@ -110,14 +111,14 @@ def sync(cfg, jid=None):
         client = object_client(cfg) if needs_s3 else None
         desktop = DesktopHistory(Path(cap["desktop_database"])) if cap["desktop_database"] else None
         readable = ReadableBuilder(cli, cfg) if cap["readable"] else None
+        media = Media(root, cli, mode, client, cfg["storage"]["bucket"], desktop=desktop) if mode != "off" else None
         with tempfile.TemporaryDirectory(dir=root) as tmp:
             stage = Path(tmp) / "snapshot"
             git(repo, "worktree", "add", "--quiet", "--detach", str(stage), "HEAD")
             try:
                 if jid:
-                    summary = collect_group(stage, cli, jid, desktop, readable)
+                    summary = collect_group(stage, cli, jid, desktop, readable, media)
                 else:
-                    media = Media(root, cli, mode, client, cfg["storage"]["bucket"]) if mode != "off" else None
                     summary = collect(stage, cli, cfg, media=media, desktop=desktop, readable=readable)
                 (stage / "README.md").write_text(reader_guide(cfg))
                 git(stage, "add", "-A")

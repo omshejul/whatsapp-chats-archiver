@@ -78,7 +78,7 @@ class BackupExample(unittest.TestCase):
                 self.assertEqual(reports.get(timeout=60)["status"], "listening")
                 self.assertEqual(reports.get(timeout=60)["status"], "published")
                 key = (self.output / "webhook.secret").read_bytes().strip()
-                update = {"MsgID":"harvest","Text":"The seedlings arrived","Timestamp":"2026-01-01T08:00:00Z"}
+                update = {"MsgID":"harvest","Text":"The seedlings arrived","MediaType":"document","Filename":"harvest.txt","Timestamp":"2026-01-01T08:00:00Z"}
                 Path(self.env["FICTIONAL_UPDATES"]).write_text(json.dumps([update]))
                 def event(jid):
                     body = json.dumps({"Chat":jid,"ID":"harvest","EventType":"message"}).encode()
@@ -91,7 +91,12 @@ class BackupExample(unittest.TestCase):
                 live = reports.get(timeout=60)
                 self.assertEqual(live["group"], GROUP)
                 self.assertEqual(live["messages"], 3)
+                manifest = self.repo / "groups" / GROUP / "attachments.json"
+                live_entry = json.loads(manifest.read_text())["harvest"]
+                self.assertEqual(live_entry["status"], "stored")
+                self.assertEqual((self.output / "media" / live_entry["key"]).read_bytes(), b"Ready for harvest.\n")
                 self.call("sync")
+                self.assertEqual(json.loads(manifest.read_text())["harvest"], live_entry)
                 rows = json.loads((self.repo / "groups" / GROUP / "messages.json").read_text())["data"]["messages"]
                 self.assertEqual([x["MsgID"] for x in rows].count("harvest"), 1)
             finally:

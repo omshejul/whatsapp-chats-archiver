@@ -34,6 +34,29 @@ class DesktopHistory:
     def __init__(self, database: Path | None = None):
         self.database = database or Path.home() / "Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite"
 
+    def originals(self, jid, snapshot):
+        document = load_json(snapshot, {})
+        if document.get("chat_jid") != jid:
+            return {}
+        data = document["data"]
+        items = {row["Z_PK"]: row for row in data["media_items"]}
+        message_dir = self.database.parent / "Message"
+        group_dir = message_dir / "Media" / jid
+        originals = {}
+        for row in data["messages"]:
+            item = items.get(row.get("ZMEDIAITEM"), {})
+            rel = Path(item.get("ZMEDIALOCALPATH") or "")
+            size = item.get("ZFILESIZE")
+            if rel.parts[:2] != ("Media", jid) or ".." in rel.parts or not isinstance(size, int) or size <= 0:
+                continue
+            path = message_dir / rel
+            try:
+                if path.resolve().is_relative_to(group_dir) and not path.is_symlink():
+                    originals[row_key(row)] = path, size
+            except (OSError, RuntimeError):
+                continue
+        return originals
+
     def read_group(self, jid):
         with closing(sqlite3.connect(self.database.as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
             db.row_factory = sqlite3.Row
@@ -87,7 +110,10 @@ def desktop_records(document, group):
         filename = Path(local).name if local else item.get("ZVCARDNAME") or ""
         mime = mimetypes.guess_type(filename)[0] if filename else None
         media_type = ""
-        if local or item.get("ZMEDIAURL"):
+        url = item.get("ZMEDIAURL")
+        link_preview = bool(row.get("ZMESSAGETYPE") == 7 and not local and not item.get("ZFILESIZE")
+                            and url and url in (row.get("ZTEXT") or ""))
+        if local or (url and not link_preview):
             media_type = mime.split("/", 1)[0] if mime and mime.startswith(("image/", "video/", "audio/")) else "desktop_media"
         result.append({"ChatJID": group["JID"], "ChatName": group["Name"], "MsgID": row_key(row),
                        "SenderJID": member.get("ZMEMBERJID") or row.get("ZFROMJID") or "",
@@ -98,6 +124,8 @@ def desktop_records(document, group):
                        "MimeType": mime or "", "ArchiveSource": "whatsapp_desktop_cache", "DesktopRowID": row["Z_PK"],
                        "DesktopMessageType": row.get("ZMESSAGETYPE"), "DesktopGroupEventType": row.get("ZGROUPEVENTTYPE"),
                        "IsGroupEvent": bool(row.get("ZGROUPEVENTTYPE"))})
+        if link_preview:
+            result[-1]["DesktopLinkPreview"] = True
     return result
 
 

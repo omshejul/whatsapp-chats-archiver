@@ -25,7 +25,7 @@ Get a roster with `wacli --read-only --json groups participants list --jid GROUP
 | `output` | Dedicated empty private folder outside any Git checkout. Defaults to `~/WhatsAppArchive`. Contains a data checkout, lock, media and optional webhook secret. |
 | `wacli`, `store`, `account`, `owner_jid` | Override binary, choose a store **or** named account, optionally supply the verified owner ID for readable names. |
 | `capture.readable`, `participants`, `changes`, `polls`, `calls` | Independent booleans, default true. Exact message exports and basic history coverage are always captured. Changes contain the available source events; participant lists are snapshots. |
-| `capture.attachments` | `off`, `local` (default), `object` or `both`. Only originals wacli can retrieve are stored. Optional `phone_retry = true` retries expired downloads through the paired phone. |
+| `capture.attachments` | `off`, `local` (default), `object` or `both`. The archiver checks original size and SHA-256 when wacli provides them. Optional `phone_retry = true` tries the paired phone for expired downloads. It waits 24 hours after a missing-file reply or one hour after a timeout before asking the phone again. |
 | `capture.desktop_database` | Optional path to your macOS WhatsApp Desktop `ChatStorage.sqlite`, opened read-only. Leave empty to use only wacli. No whole database is copied. |
 | `schedule` | Mode, interval, receiver ownership and localhost port. [Automation](automation.md) |
 | `storage`, `git` | Independent object and private GitHub destinations. [Storage](storage.md) |

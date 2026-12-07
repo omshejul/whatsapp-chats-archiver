@@ -6,7 +6,7 @@
 | --- | --- |
 | `manual` | One full export and exit. Refresh the wacli store yourself or use an existing receiver. |
 | `scheduled` | Full export at startup and every `interval_minutes` (default 60). No webhook setup. |
-| `live` | Full export at startup, then a signed message webhook refreshes the affected tracked group. Run manual full syncs to discover new groups, reconcile gaps and fetch attachments. |
+| `live` | Full export at startup, then a signed message webhook refreshes the affected tracked group and captures new attachments immediately. A full sync discovers groups and retries missed or failed attachments. |
 | `both` | Live group refresh plus scheduled full exports. Recommended when readers need recent messages and catch-up after missed notifications. |
 
 For managed scheduled/live modes, the archiver launches `wacli sync --follow`. In live modes it generates an owner-only secret, binds the listener to `127.0.0.1`, and configures the receiver. No public webhook or inbound internet port is needed. Pick a free `schedule.port`. The receiver sends a notification after storing a message. A burst during a refresh queues one follow-up. Live and full publication share a filesystem lock.

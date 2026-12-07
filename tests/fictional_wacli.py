@@ -34,7 +34,11 @@ elif args[:2] in (["calls","list"], ["polls","list"]):
 elif args[:2] == ["history","coverage"]:
     data = {"coverage":[]}
 elif args[:2] == ["media","download"]:
-    Path(args[args.index("--output")+1]).write_bytes(b"Plant after the last frost.\n")
+    mid = args[args.index("--id") + 1]
+    if mid == os.environ.get("FICTIONAL_EXPIRED"):
+        raise SystemExit("download failed with status code 410")
+    text = "Ready for harvest." if mid == "harvest" else "Plant after the last frost."
+    Path(args[args.index("--output")+1]).write_text(text + "\n")
     data = {"downloaded":True}
 elif args == ["doctor"]:
     data = {"session_revoked":False, "store":{}}
